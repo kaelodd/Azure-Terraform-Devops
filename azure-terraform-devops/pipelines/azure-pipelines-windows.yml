@@ -1,0 +1,108 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - envs/windows/**
+      - modules/**
+      - pipelines/azure-pipelines-windows.yml
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  workingDirectory: '$(System.DefaultWorkingDirectory)/envs/windows'
+  tfStateKey: 'windows.tfstate'
+
+stages:
+- stage: Validate
+  displayName: Validate Windows Terraform
+  jobs:
+  - job: validate
+    steps:
+    - task: AzureCLI@2
+      displayName: Terraform fmt/init/validate
+      inputs:
+        azureSubscription: '$(AZURE_SERVICE_CONNECTION)'
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          cd $(workingDirectory)
+          if ! command -v terraform >/dev/null 2>&1; then
+            curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+            echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+            sudo apt-get update && sudo apt-get install -y terraform
+          fi
+          terraform version
+          terraform fmt -check -recursive ../../modules .
+          terraform init \
+            -backend-config="resource_group_name=$(TF_STATE_RESOURCE_GROUP)" \
+            -backend-config="storage_account_name=$(TF_STATE_STORAGE_ACCOUNT)" \
+            -backend-config="container_name=$(TF_STATE_CONTAINER)" \
+            -backend-config="key=$(tfStateKey)"
+          terraform validate
+
+- stage: Plan
+  displayName: Plan Windows Deployment
+  dependsOn: Validate
+  jobs:
+  - job: plan
+    steps:
+    - task: AzureCLI@2
+      displayName: Terraform plan
+      inputs:
+        azureSubscription: '$(AZURE_SERVICE_CONNECTION)'
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          cd $(workingDirectory)
+          if ! command -v terraform >/dev/null 2>&1; then
+            curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+            echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+            sudo apt-get update && sudo apt-get install -y terraform
+          fi
+          terraform init \
+            -backend-config="resource_group_name=$(TF_STATE_RESOURCE_GROUP)" \
+            -backend-config="storage_account_name=$(TF_STATE_STORAGE_ACCOUNT)" \
+            -backend-config="container_name=$(TF_STATE_CONTAINER)" \
+            -backend-config="key=$(tfStateKey)"
+          terraform plan \
+            -var-file=windows.tfvars \
+            -var="subscription_id=$(ARM_SUBSCRIPTION_ID)" \
+            -var="tenant_id=$(ARM_TENANT_ID)" \
+            -out=tfplan
+    - publish: $(workingDirectory)/tfplan
+      artifact: windows-tfplan
+
+- stage: Apply
+  displayName: Apply Windows Deployment
+  dependsOn: Plan
+  condition: succeeded()
+  jobs:
+  - deployment: apply
+    environment: windows-dev
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - download: current
+            artifact: windows-tfplan
+          - task: AzureCLI@2
+            displayName: Terraform apply
+            inputs:
+              azureSubscription: '$(AZURE_SERVICE_CONNECTION)'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                cd $(workingDirectory)
+                terraform init \
+                  -backend-config="resource_group_name=$(TF_STATE_RESOURCE_GROUP)" \
+                  -backend-config="storage_account_name=$(TF_STATE_STORAGE_ACCOUNT)" \
+                  -backend-config="container_name=$(TF_STATE_CONTAINER)" \
+                  -backend-config="key=$(tfStateKey)"
+                terraform apply -auto-approve $(Pipeline.Workspace)/windows-tfplan/tfplan

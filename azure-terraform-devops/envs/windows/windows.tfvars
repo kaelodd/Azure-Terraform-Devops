@@ -1,0 +1,8 @@
+subscription_id   = "00000000-0000-0000-0000-000000000000"
+tenant_id         = "00000000-0000-0000-0000-000000000000"
+location          = "westeurope"
+environment       = "windows"
+project           = "devops"
+admin_username    = "azureadmin"
+admin_password    = "ReplaceMe12345!"
+admin_source_cidr = "YOUR_PUBLIC_IP/32"
