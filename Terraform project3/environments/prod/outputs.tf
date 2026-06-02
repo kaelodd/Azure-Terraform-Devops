@@ -1,0 +1,9 @@
+output "resource_group_name" { value = module.resource_group.name }
+output "acr_login_server" { value = module.acr.login_server }
+output "aks_name" { value = module.aks.name }
+output "linux_vm_public_ip" { value = module.linux_vm.public_ip }
+output "windows_vm_public_ip" { value = module.windows_vm.public_ip }
+output "linux_webapp_url" { value = "https://${module.linux_webapp.default_hostname}" }
+output "windows_webapp_url" { value = "https://${module.windows_webapp.default_hostname}" }
+output "static_webapp_url" { value = "https://${module.static_webapp.default_host_name}" }
+output "key_vault_uri" { value = module.keyvault.vault_uri }

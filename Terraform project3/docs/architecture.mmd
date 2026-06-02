@@ -1,0 +1,22 @@
+flowchart TD
+    A[Azure DevOps Pipeline] --> B[Terraform Environment Layer]
+    B --> RG[Resource Group]
+    RG --> NET[VNet and Subnets]
+    RG --> ID[Service Principal and Managed Identities]
+    RG --> MON[Log Analytics and App Insights]
+    RG --> KV[Key Vault]
+    RG --> ST1[Storage Account - App Data]
+    RG --> ST2[Storage Account - Logs]
+    RG --> ACR[Azure Container Registry]
+    NET --> LVM[Linux VM]
+    NET --> WVM[Windows VM]
+    NET --> AKS[AKS Cluster]
+    ACR --> AKS
+    ACR --> LWA[Linux Web App for Containers]
+    RG --> WWA[Windows Web App]
+    RG --> SWA[Static Web App]
+    MON --> AKS
+    MON --> LWA
+    MON --> WWA
+    KV --> LWA
+    KV --> WWA
